@@ -1,4 +1,4 @@
-from calculs import calcul_entraxes, calcul_escalier, repartition_trous
+from calculs import calcul_entraxes, calcul_escalier, repartition_trous, trous_peripherie
 
 def test_entraxes_vides_egaux():
     r = calcul_entraxes(2000, 20, 110)
@@ -24,6 +24,9 @@ def test_percages():
     r = repartition_trous(500, 40, 14, nb_trous=3)
     assert r.positions == [40, 250, 460] and not r.alertes
     assert repartition_trous(500, 5, 14, nb_trous=2).alertes
+    assert len(trous_peripherie([1, 2, 3, 4], [1, 2, 3])) == 10
+    assert len(trous_peripherie([1, 2, 3, 4], [1, 2])) == 8
+    assert len(trous_peripherie([1, 2, 3], [5])) == 3
 
 if __name__ == "__main__":
     test_entraxes_vides_egaux(); test_entraxes_nombre_impose(); test_escalier_blondel(); test_percages(); print("OK")

@@ -173,3 +173,14 @@ def repartition_trous(longueur, distance_bord, diametre, entraxe_approx=None, nb
     if n > 1 and entraxe <= d + 1e-9:
         alertes.append("les trous se touchent (entraxe ≤ diamètre)")
     return RepartitionTrous(n, entraxe, positions, alertes)
+
+
+def trous_peripherie(positions_x, positions_y):
+    """Ne garde que les trous du tour de la tôle (première/dernière rangée
+    et première/dernière colonne). Renvoie une liste de (x, y)."""
+    xs, ys = list(positions_x), list(positions_y)
+    if not xs or not ys:
+        return []
+    bords_x = {xs[0], xs[-1]}
+    bords_y = {ys[0], ys[-1]}
+    return [(x, y) for x in xs for y in ys if x in bords_x or y in bords_y]

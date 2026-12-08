@@ -5,7 +5,7 @@ Lancement : python app.py
 import tkinter as tk
 from tkinter import ttk
 
-from calculs import calcul_entraxes, calcul_escalier, repartition_trous
+from calculs import calcul_entraxes, calcul_escalier, repartition_trous, trous_peripherie
 
 # Palette
 BG = "#eef0f3"
@@ -436,9 +436,9 @@ class OngletPercages(ttk.Frame):
         droite.grid(row=0, column=1, sticky="nsew")
         stats = ttk.Frame(droite, style="Card.TFrame")
         stats.pack(fill="x")
-        self.s_tot = Stat(stats, "Trous au total")
-        self.s_x = Stat(stats, "Sens X")
-        self.s_y = Stat(stats, "Sens Y")
+        self.s_tot = Stat(stats, "Trous (en périphérie)")
+        self.s_x = Stat(stats, "Sens X : trous × entraxe")
+        self.s_y = Stat(stats, "Sens Y : trous × entraxe")
         for i, st in enumerate((self.s_tot, self.s_x, self.s_y)):
             st.grid(row=0, column=i, sticky="w", padx=(0, 36))
         self.alerte = ttk.Label(droite, text="", style="Warn.TLabel", wraplength=640)
@@ -446,15 +446,13 @@ class OngletPercages(ttk.Frame):
         self.canvas = tk.Canvas(droite, bg=CARD, highlightthickness=0, height=330)
         self.canvas.pack(fill="both", expand=True, pady=(8, 0))
         self.canvas.bind("<Configure>", lambda e: self.dessiner())
-        self.cotes = ttk.Label(droite, text="", style="Cotes.TLabel", wraplength=640, justify="left")
-        self.cotes.pack(anchor="w", pady=(8, 0))
 
         for v in (self.v_L, self.v_l, self.v_d):
             v.trace_add("write", lambda *a: self.calculer())
         self.calculer()
 
     def calculer(self):
-        if not hasattr(self, "dy") or not hasattr(self, "cotes"):
+        if not hasattr(self, "dy") or not hasattr(self, "canvas"):
             return
         try:
             L, l, d = lire(self.v_L), lire(self.v_l), lire(self.v_d)
@@ -467,19 +465,50 @@ class OngletPercages(ttk.Frame):
             for st in (self.s_tot, self.s_x, self.s_y):
                 st.set("–")
             self.alerte.configure(text="")
-            self.cotes.configure(text="")
             self.dessiner()
             return
         self.msg.configure(text="")
         self.rx, self.ry, self.L, self.l, self.d = rx, ry, L, l, d
-        self.s_tot.set(f"{rx.nb_trous * ry.nb_trous}")
-        self.s_x.set(f"{rx.nb_trous} trous · {fmt(rx.entraxe, 2)}" if rx.nb_trous > 1 else "1 trou (centré)")
-        self.s_y.set(f"{ry.nb_trous} trous · {fmt(ry.entraxe, 2)}" if ry.nb_trous > 1 else "1 trou (centré)")
+        self.trous = trous_peripherie(rx.positions, ry.positions)
+        self.s_tot.set(str(len(self.trous)))
+        self.s_x.set(f"{rx.nb_trous} × {fmt(rx.entraxe, 2)}" if rx.nb_trous > 1 else "1 (centré)")
+        self.s_y.set(f"{ry.nb_trous} × {fmt(ry.entraxe, 2)}" if ry.nb_trous > 1 else "1 (centré)")
         al = [f"Sens X : {a}" for a in rx.alertes] + [f"Sens Y : {a}" for a in ry.alertes]
         self.alerte.configure(text="Attention : " + " ; ".join(al) + "." if al else "")
-        self.cotes.configure(text="Cotes depuis le bord gauche (X) : " + " · ".join(fmt(p, 1) for p in rx.positions)
-                             + "\nCotes depuis le bord bas (Y) : " + " · ".join(fmt(p, 1) for p in ry.positions))
         self.dessiner()
+
+    def chaine(self, c, pts, valeurs, horizontal, base, k, origine):
+        """Chaîne de cotes : traits de rappel + valeur de chaque segment."""
+        n = len(pts)
+        for i, p in enumerate(pts):
+            if horizontal:
+                x = origine + p * k
+                c.create_line(x, base - 5, x, base + 5, fill=MUTED)
+            else:
+                y = origine - p * k
+                c.create_line(base - 5, y, base + 5, y, fill=MUTED)
+        if horizontal:
+            c.create_line(origine + pts[0] * k, base, origine + pts[-1] * k, base, fill=MUTED)
+        else:
+            c.create_line(base, origine - pts[0] * k, base, origine - pts[-1] * k, fill=MUTED)
+        for (a, b), txt in zip(zip(pts, pts[1:]), valeurs):
+            if txt is None:
+                continue
+            m = (a + b) / 2
+            if horizontal:
+                c.create_text(origine + m * k, base - 10, text=txt, fill=TEXT, font=(FONT, 9))
+            else:
+                c.create_text(base - 10, origine - m * k, text=txt, fill=TEXT, font=(FONT, 9), angle=90)
+
+    def segments(self, r, longueur):
+        """Points et libellés : bord, entraxes regroupés, bord."""
+        p = r.positions
+        if r.nb_trous == 1:
+            return [0, p[0], longueur], [fmt(p[0], 1), fmt(longueur - p[0], 1)]
+        if r.nb_trous == 2:
+            return [0, p[0], p[1], longueur], [fmt(p[0], 1), fmt(r.entraxe, 2), fmt(longueur - p[1], 1)]
+        return [0, p[0], p[-1], longueur], [fmt(p[0], 1), f"{r.nb_trous - 1} × {fmt(r.entraxe, 2)}",
+                                            fmt(longueur - p[-1], 1)]
 
     def dessiner(self):
         c = self.canvas
@@ -488,30 +517,25 @@ class OngletPercages(ttk.Frame):
         if w < 80 or h < 80 or not self.rx:
             return
         L, l, d = self.L, self.l, self.d
-        mg_g, mg_d, mg_h, mg_b = 60, 30, 40, 30
+        mg_g, mg_d, mg_h, mg_b = 80, 30, 70, 20
         k = min((w - mg_g - mg_d) / L, (h - mg_h - mg_b) / l)
         x0 = mg_g + ((w - mg_g - mg_d) - L * k) / 2
         y0 = mg_h
-        # tôle
-        c.create_rectangle(x0 + 4, y0 + 4, x0 + L * k + 4, y0 + l * k + 4, fill="#d9dde3", outline="")
-        c.create_rectangle(x0, y0, x0 + L * k, y0 + l * k, fill="#c5ccd6", outline=STEEL, width=2)
+        yb = y0 + l * k  # bas de la tôle (origine Y)
+        c.create_rectangle(x0 + 4, y0 + 4, x0 + L * k + 4, yb + 4, fill="#d9dde3", outline="")
+        c.create_rectangle(x0, y0, x0 + L * k, yb, fill="#c5ccd6", outline=STEEL, width=2)
         r = max(d * k / 2, 2.5)
-        for px in self.rx.positions:
-            for py in self.ry.positions:
-                cx, cy = x0 + px * k, y0 + (l - py) * k
-                c.create_oval(cx - r, cy - r, cx + r, cy + r, fill="white", outline=ACCENT, width=2)
-        # cotes X (au-dessus)
-        yc = y0 - 14
-        c.create_line(x0, yc, x0 + L * k, yc, fill=MUTED)
-        for px in [0] + self.rx.positions + [L]:
-            c.create_line(x0 + px * k, yc - 4, x0 + px * k, yc + 4, fill=MUTED)
-        c.create_text(x0 + L * k / 2, yc - 12, text=f"{fmt(L, 1)} mm", fill=TEXT, font=(FONT, 9, "bold"))
-        # cotes Y (à gauche)
-        xc = x0 - 16
-        c.create_line(xc, y0, xc, y0 + l * k, fill=MUTED)
-        for py in [0] + self.ry.positions + [l]:
-            c.create_line(xc - 4, y0 + (l - py) * k, xc + 4, y0 + (l - py) * k, fill=MUTED)
-        c.create_text(xc - 8, y0 + l * k / 2, text=f"{fmt(l, 1)}", fill=TEXT, font=(FONT, 9, "bold"), angle=90)
+        for px, py in self.trous:
+            cx, cy = x0 + px * k, yb - py * k
+            c.create_oval(cx - r, cy - r, cx + r, cy + r, fill="white", outline=ACCENT, width=2)
+        # cotes X : chaîne (bord / entraxes / bord) puis cote totale
+        pts, vals = self.segments(self.rx, L)
+        self.chaine(c, pts, vals, True, y0 - 18, k, x0)
+        self.chaine(c, [0, L], [f"{fmt(L, 1)} mm"], True, y0 - 46, k, x0)
+        # cotes Y
+        pts, vals = self.segments(self.ry, l)
+        self.chaine(c, pts, vals, False, x0 - 20, k, yb)
+        self.chaine(c, [0, l], [f"{fmt(l, 1)} mm"], False, x0 - 50, k, yb)
 
 
 # ==========================================================================

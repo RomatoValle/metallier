@@ -31,7 +31,8 @@ Pour tester sans construire l'exe : double-cliquer sur `lancer_sans_exe.bat`.
 
 - Saisir la longueur (X) et la largeur (Y) de la tôle, et le diamètre des trous.
 - Pour chaque direction : distance du bord à l'axe du 1er trou (la même des deux côtés), puis soit un **entraxe approximatif** (le nombre de trous est arrondi au plus proche et l'entraxe réel est ajusté pour tomber juste), soit un **nombre de trous** imposé.
-- Résultat : nombre total de trous, entraxes réels, schéma coté et cotes de chaque trou depuis le bord. Une alerte apparaît si un trou est trop près du bord ou si les trous se touchent.
+- Seuls les trous du tour de la tôle sont percés (pas de trous au milieu).
+- Résultat : nombre de trous, entraxes réels, et schéma coté (distance au bord, nombre × entraxe, cote totale). Une alerte apparaît si un trou est trop près du bord ou si les trous se touchent.
 
 ## Fichiers
 
